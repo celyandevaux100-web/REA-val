@@ -61,7 +61,7 @@ export function createBoard(canvas, getScene) {
       }
       render();
     };
-    img.onerror = render;
+    img.onerror = () => render();
     img.src = src;
     return null;
   }

@@ -14,7 +14,7 @@
     <aside class="sidebar" aria-label="Commandes de stratégie">
       <div class="map-choice">
         <button id="map-button" class="map-button" aria-expanded="false">Bind</button>
-        <button id="side" class="side" title="Changer de côté"><b>⟳</b><span>Attaque</span></button>
+        <button id="side" class="side" title="Changer de côté" aria-label="Changer de côté"><b>⟳</b><span>Attaque</span></button>
       </div>
       <div id="maps" class="maps" hidden></div>
       <section>
@@ -52,8 +52,8 @@
       </div>
       <section id="timeline" class="timeline" aria-label="Timeline" hidden>
         <div class="timeline-title"><h2>Timeline</h2><button id="mute" data-icon="volume" title="Couper ou rétablir le son"></button><button id="timeline-close" data-icon="close" title="Fermer la timeline"></button></div>
-        <div class="audio-controls"><button id="record" title="Enregistrer l’audio">🔴</button><button id="audio-upload" data-icon="file" title="Importer de l’audio"></button><span id="audio-label">← Ajoutez de l’audio (facultatif)</span><button id="audio-remove" title="Supprimer l’audio" hidden>×</button></div>
-        <div class="duration">Durée <button id="shorter" title="Diminuer la durée">−</button><output id="time">0:00</output><button id="longer" title="Augmenter la durée">+</button></div>
+        <div class="audio-controls"><button id="record" title="Enregistrer l’audio" aria-label="Enregistrer l’audio">🔴</button><button id="audio-upload" data-icon="file" title="Importer de l’audio"></button><span id="audio-label">← Ajoutez de l’audio (facultatif)</span><button id="audio-remove" title="Supprimer l’audio" aria-label="Supprimer l’audio" hidden>×</button></div>
+        <div class="duration">Durée <button id="shorter" title="Diminuer la durée" aria-label="Diminuer la durée">−</button><output id="time">0:00</output><button id="longer" title="Augmenter la durée" aria-label="Augmenter la durée">+</button></div>
         <div id="track" class="track"></div>
         <div id="timeline-steps" class="timeline-steps"></div>
       </section>
