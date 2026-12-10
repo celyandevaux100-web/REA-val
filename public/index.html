@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1218">
+  <title>REA-val · Stratégie</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./editor.js"></script>
+</head>
+<body>
+  <header class="top"><strong>STRATÉGIE</strong><span>REA-val</span></header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Commandes de stratégie">
+      <div class="map-choice">
+        <button id="map-button" class="map-button" aria-expanded="false">Bind</button>
+        <button id="side" class="side" title="Changer de côté"><b>⟳</b><span>Attaque</span></button>
+      </div>
+      <div id="maps" class="maps" hidden></div>
+      <section>
+        <h2>Séquence</h2>
+        <div id="steps" class="grid"></div>
+        <div class="playback">
+          <button id="play" class="primary" data-icon="play" title="Lire la séquence"></button>
+          <input id="scrub" type="range" min="0" max="0" value="0" step=".05" aria-label="Position de lecture">
+          <button id="timeline-toggle" data-icon="settings" title="Timeline"></button>
+        </div>
+      </section>
+      <section>
+        <h2>Supprimer</h2>
+        <button id="clear" class="block accent">Tout</button>
+        <button id="clear-step" class="block">Étape de séquence 1</button>
+        <div id="clear-types" class="grid"></div>
+      </section>
+      <section class="tool-section">
+        <h2>Outils</h2>
+        <div id="tools" class="grid"></div>
+        <div id="tool-options"></div>
+      </section>
+    </aside>
+    <div class="board">
+      <div id="stage">
+        <canvas id="canvas" tabindex="0" aria-label="Carte tactique. Placez les éléments avec les outils ou la palette d’agents."></canvas>
+        <div class="action-bar">
+          <button id="settings" data-icon="settings" title="Paramètres"></button>
+          <button id="save" data-icon="save" title="Sauvegarder et importer"></button>
+          <button id="capture" data-icon="camera" title="Exporter une image"></button>
+          <button id="video" data-icon="video" title="Exporter la séquence vidéo"></button>
+          <button id="share" data-icon="share" class="accent" title="Partager"></button>
+        </div>
+        <button id="trash" data-icon="trash" title="Supprimer la sélection ou déposer ici"></button>
+      </div>
+      <section id="timeline" class="timeline" aria-label="Timeline" hidden>
+        <div class="timeline-title"><h2>Timeline</h2><button id="mute" data-icon="volume" title="Couper ou rétablir le son"></button><button id="timeline-close" data-icon="close" title="Fermer la timeline"></button></div>
+        <div class="audio-controls"><button id="record" title="Enregistrer l’audio">🔴</button><button id="audio-upload" data-icon="file" title="Importer de l’audio"></button><span id="audio-label">← Ajoutez de l’audio (facultatif)</span><button id="audio-remove" title="Supprimer l’audio" hidden>×</button></div>
+        <div class="duration">Durée <button id="shorter" title="Diminuer la durée">−</button><output id="time">0:00</output><button id="longer" title="Augmenter la durée">+</button></div>
+        <div id="track" class="track"></div>
+        <div id="timeline-steps" class="timeline-steps"></div>
+      </section>
+    </div>
+    <div id="palette-filters" class="filters">
+      <div><button data-filter="all">Tous</button><button data-filter="placed">Sur la Carte</button><button data-filter="favorite">Favorisé</button><span id="roles"></span></div>
+      <label id="team-label">Allié<button id="team" role="switch" aria-checked="true" aria-label="Marqueurs alliés"><span></span></button></label>
+    </div>
+    <div id="palette" class="palette" aria-label="Agents"></div>
+    <div class="right" aria-live="polite"><div id="inspector"></div></div>
+  </main>
+  <dialog id="dialog"><form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form><div id="dialog-body"></div></dialog>
+  <input id="upload" type="file" hidden>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
