@@ -70,9 +70,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-3p
 .palette{grid-area:palette;display:flex;align-items:stretch;min-width:0;overflow:auto;scrollbar-width:thin;gap:5px;padding:5px;border-top:1px solid var(--border);border-inline:1px solid var(--border)}
 .agent-card{position:relative;flex:0 0 85px;overflow:hidden;padding:0;background:#141e2e;display:block}
 .agent-card>img{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.agent-card>span{display:none;position:absolute;bottom:0;left:0;right:0;background:#0c1218dc;padding:3px;font-size:11px}
-.agent-card:hover>span,.agent-card:focus-visible>span{display:block}
-.agent-card.portrait-unavailable>span{display:grid;place-items:center;inset:0;background:#192536}
+.agent-card>span:not(.sprite-image){display:none;position:absolute;bottom:0;left:0;right:0;background:#0c1218dc;padding:3px;font-size:11px}
+.agent-card:hover>span:not(.sprite-image),.agent-card:focus-visible>span:not(.sprite-image){display:block}
+.agent-card.portrait-unavailable>span:not(.sprite-image){display:grid;place-items:center;inset:0;background:#192536}
 .agent-card.chosen{box-shadow:inset 0 0 0 2px var(--active);outline:2px solid var(--active);outline-offset:-2px}
 .timeline{padding:14px 20px 18px;border-top:1px solid var(--border);background:var(--panel);flex:none}
 .timeline-title{display:flex;align-items:center;gap:12px}
@@ -101,8 +101,13 @@ dialog::backdrop{background:#02060ad0}
 .agent-spells button:last-child{border-radius:0 4px 4px 0;border-right:0}
 .agent-spells button:hover,.agent-spells button:focus-visible{background:#38669b}
 .agent-spells button img{width:63%;height:63%;object-fit:contain;pointer-events:none}
-.agent-spells button span{font-size:12px;line-height:1.15;overflow-wrap:anywhere;padding:4px}
+.agent-spells button span:not(.sprite-image){font-size:12px;line-height:1.15;overflow-wrap:anywhere;padding:4px}
 .agent-card.placed::after{content:'';position:absolute;bottom:2px;right:3px;width:8px;height:8px;background:#51cbcb;border-radius:50%;box-shadow:0 0 0 2px #101923;pointer-events:none}
 .agent-card.enemy.placed::after{background:#f57478}
 #canvas.draggable{cursor:grab}
 #canvas.moving{cursor:grabbing}
+
+.sprite-image{display:block;background-repeat:no-repeat;pointer-events:none;flex:none}
+.agent-card .sprite-image{width:100%;height:auto;aspect-ratio:1}
+.agent-spells button .sprite-image{width:63%;aspect-ratio:1}
+.abilities button .sprite-image{width:22px;height:22px}

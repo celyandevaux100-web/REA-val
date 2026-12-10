@@ -7,8 +7,8 @@ import {validateStrategy} from './public/strategy.js';
 
 const root = fileURLToPath(new URL('./public/',import.meta.url));
 const data = process.env.REA_VAL_DATA || fileURLToPath(new URL('./.data/',import.meta.url));
-const mime = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json'};
-const files = new Set(['index.html','style.css','editor.js','board.js','strategy.js','rooms.js','catalog.json']);
+const mime = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',webp:'image/webp'};
+const files = new Set(['index.html','style.css','editor.js','board.js','strategy.js','rooms.js','catalog.json','portraits.webp','spells.webp']);
 const sizeLimit = 5_000_000;
 const listeners = new Map();
 const updates = new Map();

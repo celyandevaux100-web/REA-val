@@ -6,6 +6,17 @@ const $ = id => document.getElementById(id);
 const catalog = await fetch('./catalog.json').then(response => response.json());
 const maps = catalog.maps;
 const agents = catalog.agents;
+const sprites = new Map();
+for (const [assets,file,columns] of [
+  [agents,'portraits.webp',6],
+  [agents.flatMap(agent => agent.abilities),'spells.webp',12]
+]) {
+  const rows = Math.ceil(assets.length/columns);
+  const url = new URL(file,import.meta.url).href;
+  for (const asset of assets) {
+    if (asset.sprite) sprites.set(asset.icon,{region:asset.sprite,columns,rows,url});
+  }
+}
 const spellsByIcon = new Map(agents.flatMap(agent => agent.abilities.map(ability => [ability.icon,{...ability,agent:agent.name}])));
 const toolDefs = [
   ['draw','Crayon (Q)','pencil'],['erase','Gomme (E)','eraser'],['note','Note','note'],
@@ -24,7 +35,9 @@ let drawStyle = 'line', color = '#ffffff', opacity = 1, thickness = 6, ally = tr
 let undoStack = [], redoStack = [], clipboard = null, toastTimer, playback = null, preview = null;
 let audioPlayer = new Audio(), muted = false, recording = null, exporting = false;
 let paletteSignature = '';
-let spellAnchor = null, spellCloseTimer;
+let spellAnchor = null, spellCloseTimer, dropPreview = null;
+const dragImage = document.createElement('canvas');
+dragImage.width = dragImage.height = 1;
 
 function loadLocal(key,fallback) {
   try {return JSON.parse(localStorage.getItem(key)) ?? fallback;} catch {return fallback;}
@@ -72,9 +85,9 @@ const objects = () => strategy.steps[step].objects;
 const chosen = () => objects().find(item => item.id === selected);
 function scene(frame) {
   return {map:getMap(),side:strategy.side,showLabels:strategy.showLabels,
-    objects:frame?.objects ?? objects(),selected:frame ? null : selected};
+    objects:frame?.objects ?? objects(),selected:frame ? null : selected,dropPreview:frame ? null : dropPreview};
 }
-const board = createBoard(canvas,() => scene(preview));
+const board = createBoard(canvas,() => scene(preview),sprites);
 const rooms = createRooms({
   receive(data) {
     stopPlayback();
@@ -155,6 +168,25 @@ function toggleMaps(value) {
   $('maps').hidden = !open;
   $('map-button').setAttribute('aria-expanded',String(open));
 }
+function assetIcon(asset,onError) {
+  const sprite = sprites.get(asset.icon);
+  if (!sprite) {
+    const image = new Image();
+    image.alt = '';
+    image.draggable = false;
+    image.addEventListener('error',() => {image.remove();onError?.();},{once:true});
+    image.src = mediaUrl(asset.icon);
+    return image;
+  }
+  const element = document.createElement('span');
+  const [left,top,size] = sprite.region;
+  element.className = 'sprite-image';
+  element.setAttribute('aria-hidden','true');
+  element.style.backgroundImage = 'url("'+sprite.url+'")';
+  element.style.backgroundSize = (sprite.columns*100)+'% '+(sprite.rows*100)+'%';
+  element.style.backgroundPosition = (left/size/(sprite.columns-1)*100)+'% '+(top/size/(sprite.rows-1)*100)+'%';
+  return element;
+}
 function renderPalette() {
   const present = new Set(objects().filter(object => object.kind === 'agent' && object.enemy === !ally).map(object => object.name));
   const signature = JSON.stringify([filter,filter === 'placed' ? [...present] : null,[...favorites]]);
@@ -182,14 +214,7 @@ function renderPalette() {
     element.dataset.agent = agent.name;
     element.setAttribute('aria-controls','agent-spells');
     element.draggable = true;
-    const portrait = new Image();
-    portrait.src = mediaUrl(agent.icon);
-    portrait.alt = '';
-    portrait.draggable = false;
-    portrait.addEventListener('error',() => {
-      portrait.remove();
-      element.classList.add('portrait-unavailable');
-    },{once:true});
+    const portrait = assetIcon(agent,() => element.classList.add('portrait-unavailable'));
     const label = document.createElement('span');
     label.textContent = agent.name+(favorites.has(agent.name) ? ' ★' : '');
     element.append(portrait,label);
@@ -331,22 +356,37 @@ const abilityItem = (agent,ability,enemy = !ally) => ({
   kind:'ability',agent:agent.name,name:ability.name,icon:ability.icon,enemy,
   shape:ability.shape,size:ability.size,color:ability.color
 });
-function placeFromPalette(item) {
-  tool = null;
-  placement = null;
-  renderToolOptions();
+function palettePosition() {
   const used = objects();
-  const spawn = Array.from({length:25},(_,i) => [
+  return Array.from({length:25},(_,i) => [
     390 + (i%5)*52,
     390 + Math.floor(i/5)*52
   ]).find(point => !used.some(existing => Math.hypot(
     point[0]-existing.position[0],point[1]-existing.position[1]
-  ) < 42));
-  addObject(item,spawn ?? [500,500]);
+  ) < 42)) ?? [500,500];
+}
+function showDropPreview(item,position = palettePosition()) {
+  dropPreview = {position,angle:0,opacity:.65,...item};
+  board.render();
+}
+function clearDropPreview() {
+  if (!dropPreview) return;
+  dropPreview = null;
+  board.render();
+}
+function placeFromPalette(item) {
+  const position = palettePosition();
+  clearDropPreview();
+  tool = null;
+  placement = null;
+  renderToolOptions();
+  addObject(item,position);
 }
 function beginPaletteDrag(event,item) {
   dragged = item;
+  clearDropPreview();
   clearTimeout(spellCloseTimer);
+  event.dataTransfer.setDragImage(dragImage,0,0);
   event.dataTransfer.setData('text/plain',item.name);
   event.dataTransfer.effectAllowed = 'copy';
 }
@@ -359,6 +399,7 @@ function hideAgentSpells() {
   spellAnchor?.removeAttribute('aria-expanded');
   spellAnchor = null;
   $('agent-spells').hidden = true;
+  if (!dragged) clearDropPreview();
 }
 function scheduleSpellClose() {
   clearTimeout(spellCloseTimer);
@@ -370,6 +411,7 @@ function showAgentSpells(agent,anchor) {
   clearTimeout(spellCloseTimer);
   const strip = $('agent-spells');
   if (spellAnchor !== anchor) {
+    if (!dragged) clearDropPreview();
     spellAnchor?.removeAttribute('aria-expanded');
     spellAnchor = anchor;
     anchor.setAttribute('aria-expanded','true');
@@ -408,18 +450,19 @@ function abilityButtons(agent,isEnemy,{compact = false,after} = {}) {
       placeFromPalette(abilityItem(agent,ability,isEnemy()));
       after?.();
     });
-    const portrait = new Image();
-    portrait.src = mediaUrl(ability.icon);
-    portrait.alt = '';
-    portrait.width = 22;
-    portrait.height = 22;
-    portrait.draggable = false;
     const label = textNode('span',ability.name);
     label.hidden = compact;
-    portrait.addEventListener('error',() => {portrait.remove();label.hidden = false;},{once:true});
+    const portrait = assetIcon(ability,() => {label.hidden = false;});
+    const getItem = () => abilityItem(agent,ability,isEnemy());
     control.draggable = true;
     control.append(portrait,label);
-    control.addEventListener('dragstart',event => beginPaletteDrag(event,abilityItem(agent,ability,isEnemy())));
+    const show = () => {if (!dragged && !preview) showDropPreview(getItem());};
+    const clear = () => {if (!dragged) clearDropPreview();};
+    control.addEventListener('pointerenter',show);
+    control.addEventListener('pointerleave',clear);
+    control.addEventListener('focus',show);
+    control.addEventListener('blur',clear);
+    control.addEventListener('dragstart',event => beginPaletteDrag(event,getItem()));
     control.addEventListener('dragend',finishPaletteDrag);
     return control;
   });
@@ -917,7 +960,13 @@ canvas.addEventListener('pointerup',endPointer);
 canvas.addEventListener('pointercancel',endPointer);
 canvas.addEventListener('contextmenu',event => event.preventDefault());
 canvas.addEventListener('wheel',event => {event.preventDefault();board.zoom(event.deltaY,event.clientX,event.clientY);},{passive:false});
-canvas.addEventListener('dragover',event => {if (dragged) event.preventDefault();});
+canvas.addEventListener('dragover',event => {
+  if (!dragged) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  showDropPreview(dragged,board.point(event.clientX,event.clientY));
+});
+canvas.addEventListener('dragleave',clearDropPreview);
 canvas.addEventListener('drop',event => {
   if (!dragged) return;
   event.preventDefault();

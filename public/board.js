@@ -27,7 +27,7 @@ export const icon = name => icons[name]
   : name;
 export const markerIcons = {'Spike':'◈','Vision':'◕','Cône':'▼','Flèche':'⬇','Position':'♟','Danger':'⚠','Drapeau':'⚑','Ancre':'⚓','Cible':'⊕','Étoile':'★','Point de repère':'◎'};
 
-export function createBoard(canvas, getScene) {
+export function createBoard(canvas, getScene, sprites) {
   const ctx = canvas.getContext('2d');
   const textures = new Map();
   let view = {scale:1,x:0,y:0};
@@ -66,6 +66,21 @@ export function createBoard(canvas, getScene) {
     return null;
   }
 
+  function drawAsset(context, item, x, y, size) {
+    const sprite = sprites.get(item.icon);
+    if (sprite) {
+      const atlas = getTexture(sprite.url);
+      if (!atlas) return false;
+      const [left,top,tile] = sprite.region;
+      context.drawImage(atlas,left,top,tile,tile,x,y,size,size);
+      return true;
+    }
+    const image = getTexture(mediaUrl(item.icon));
+    if (!image) return false;
+    context.drawImage(image,x,y,size,size);
+    return true;
+  }
+
   function drawing(context, object) {
     const points = object.points;
     const [x,y] = points[0];
@@ -96,7 +111,6 @@ export function createBoard(canvas, getScene) {
 
   function agentToken(context, item, selected) {
     const size = item.size;
-    const portrait = getTexture(mediaUrl(item.icon));
     const team = item.enemy ? '#e57579' : '#65c9c4';
     if (item.angle) {
       context.save();
@@ -115,8 +129,7 @@ export function createBoard(canvas, getScene) {
     context.fill();
     context.save();
     context.clip();
-    if (portrait) context.drawImage(portrait,-size/2,-size/2,size,size);
-    else {
+    if (!drawAsset(context,item,-size/2,-size/2,size)) {
       context.fillStyle = '#10212b';
       context.font = 'bold ' + Math.round(size*.42) + 'px system-ui';
       context.textAlign = 'center';
@@ -201,9 +214,7 @@ export function createBoard(canvas, getScene) {
     context.fill();
     context.strokeStyle = item.enemy ? '#ff7885' : tone;
     context.stroke();
-    const img = getTexture(mediaUrl(item.icon));
-    if (img) context.drawImage(img,-iconRadius*.7,-iconRadius*.7,iconRadius*1.4,iconRadius*1.4);
-    else {
+    if (!drawAsset(context,item,-iconRadius*.7,-iconRadius*.7,iconRadius*1.4)) {
       context.fillStyle = '#faffff';
       context.font = `bold ${iconRadius}px system-ui`;
       context.textAlign = 'center';
@@ -321,7 +332,20 @@ export function createBoard(canvas, getScene) {
       context.restore();
     }
     const ordered = scene.objects.filter(item => item.kind !== 'agent').concat(scene.objects.filter(item => item.kind === 'agent'));
-    for (const object of ordered) drawObject(context,object,target === canvas && object.id === scene.selected,flip);
+    const live = target === canvas;
+    for (const object of ordered) drawObject(context,object,live && object.id === scene.selected,flip);
+    if (live && scene.dropPreview) {
+      const ghost = scene.dropPreview;
+      drawObject(context,ghost,false,flip);
+      const [gx,gy] = ghost.position;
+      context.beginPath();
+      context.arc(gx,gy,9,0,Math.PI*2);
+      context.strokeStyle = '#e0fbffba';
+      context.lineWidth = 1.5;
+      context.setLineDash([2,4]);
+      context.stroke();
+      context.setLineDash([]);
+    }
   }
 
   function point(clientX,clientY) {
@@ -365,6 +389,7 @@ export function createBoard(canvas, getScene) {
       return Math.hypot(x-ox,y-oy) < object.size/2+8;
     });
   }
+  for (const url of new Set(Array.from(sprites.values(), sprite => sprite.url))) getTexture(url);
   new ResizeObserver(() => render()).observe(canvas);
   return {
     render, point, hit,
