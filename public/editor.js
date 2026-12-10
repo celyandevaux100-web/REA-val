@@ -157,6 +157,10 @@ function renderPalette() {
     portrait.src = mediaUrl(agent.icon);
     portrait.alt = '';
     portrait.draggable = false;
+    portrait.addEventListener('error',() => {
+      portrait.remove();
+      element.classList.add('portrait-unavailable');
+    },{once:true});
     const label = document.createElement('span');
     label.textContent = agent.name+(favorites.has(agent.name) ? ' ★' : '');
     element.append(portrait,label);
@@ -271,8 +275,8 @@ function field(label,input) {
 function input(type,value,onChange,attributes = {}) {
   const control = document.createElement('input');
   control.type = type;
-  control.value = value;
   Object.assign(control,attributes);
+  control.value = value;
   control.addEventListener('change',() => onChange(control));
   return control;
 }
