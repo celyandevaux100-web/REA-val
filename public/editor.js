@@ -6,6 +6,7 @@ const $ = id => document.getElementById(id);
 const catalog = await fetch('./catalog.json').then(response => response.json());
 const maps = catalog.maps;
 const agents = catalog.agents;
+const spellsByIcon = new Map(agents.flatMap(agent => agent.abilities.map(ability => [ability.icon,{...ability,agent:agent.name}])));
 const toolDefs = [
   ['draw','Crayon (Q)','pencil'],['erase','Gomme (E)','eraser'],['note','Note','note'],
   ['image','Insérer une image','image'],['marker','Point de repère','target'],
@@ -23,6 +24,7 @@ let drawStyle = 'line', color = '#ffffff', opacity = 1, thickness = 6, ally = tr
 let undoStack = [], redoStack = [], clipboard = null, toastTimer, playback = null, preview = null;
 let audioPlayer = new Audio(), muted = false, recording = null, exporting = false;
 let paletteSignature = '';
+let spellAnchor = null, spellCloseTimer;
 
 function loadLocal(key,fallback) {
   try {return JSON.parse(localStorage.getItem(key)) ?? fallback;} catch {return fallback;}
@@ -39,14 +41,29 @@ function notify(message) {
 function getMap() {
   return maps.find(map => map.name === strategy.map) ?? maps.find(map => map.name === 'Bind') ?? maps[0];
 }
+function loadStrategy(value) {
+  const validated = validateStrategy(value);
+  for (const {objects} of validated.steps) {
+    for (const object of objects) {
+      if (object.kind !== 'ability' || object.shape) continue;
+      const ability = spellsByIcon.get(object.icon);
+      if (!ability) continue;
+      object.shape = ability.shape;
+      object.agent = ability.agent;
+      object.color = ability.color;
+      if (object.size === 66) object.size = ability.size;
+    }
+  }
+  return validated;
+}
 function readInitial() {
   try {
     if (location.hash.startsWith('#strat=')) {
       const encoded = location.hash.slice(7).replaceAll('-','+').replaceAll('_','/');
-      return validateStrategy(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)))));
+      return loadStrategy(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)))));
     }
     const local = loadLocal(storageKey,null);
-    if (local) return validateStrategy(local);
+    if (local) return loadStrategy(local);
   } catch (error) { notify(error.message); }
   return newStrategy();
 }
@@ -62,7 +79,7 @@ const rooms = createRooms({
   receive(data) {
     stopPlayback();
     gesture = placement = selected = null;
-    strategy = validateStrategy(data);
+    strategy = loadStrategy(data);
     undoStack = []; redoStack = [];
     storeLocal(storageKey,strategy);
     update();
@@ -139,19 +156,31 @@ function toggleMaps(value) {
   $('map-button').setAttribute('aria-expanded',String(open));
 }
 function renderPalette() {
-  const present = new Set(objects().filter(object => object.kind === 'agent').map(object => object.name));
-  const signature = JSON.stringify([filter,[...present],[...favorites],placement?.name]);
+  const present = new Set(objects().filter(object => object.kind === 'agent' && object.enemy === !ally).map(object => object.name));
+  const signature = JSON.stringify([filter,filter === 'placed' ? [...present] : null,[...favorites]]);
+  const markCards = () => {
+    for (const card of $('palette').querySelectorAll('button[data-agent]')) {
+      card.classList.toggle('placed',present.has(card.dataset.agent));
+      card.classList.toggle('enemy',!ally);
+    }
+  };
   document.querySelectorAll('[data-filter]').forEach(element => active(element,element.dataset.filter === filter));
   $('team').setAttribute('aria-checked',String(ally));
   $('team-label').firstChild.textContent = ally ? 'Allié' : 'Ennemi';
-  if (signature === paletteSignature) return;
+  if (signature === paletteSignature) return markCards();
+  hideAgentSpells();
   paletteSignature = signature;
   const scroll = $('palette').scrollLeft;
   const visible = agents.filter(agent => filter === 'all' || agent.role === filter ||
     (filter === 'placed' && present.has(agent.name)) || (filter === 'favorite' && favorites.has(agent.name)));
   $('palette').replaceChildren(...visible.map(agent => {
-    const element = button(agent.name,'',() => chooseAgent(agent));
-    element.className = 'agent-card'+(placement?.name === agent.name ? ' chosen' : '');
+    const element = button(agent.name,'',() => {
+      showAgentSpells(agent,element);
+      placeFromPalette(agentItem(agent));
+    });
+    element.className = 'agent-card';
+    element.dataset.agent = agent.name;
+    element.setAttribute('aria-controls','agent-spells');
     element.draggable = true;
     const portrait = new Image();
     portrait.src = mediaUrl(agent.icon);
@@ -164,16 +193,26 @@ function renderPalette() {
     const label = document.createElement('span');
     label.textContent = agent.name+(favorites.has(agent.name) ? ' ★' : '');
     element.append(portrait,label);
-    element.addEventListener('dragstart',event => {
-      dragged = {kind:'agent',name:agent.name,icon:agent.icon,enemy:!ally};
-      event.dataTransfer.setData('text/plain',agent.name);
-      event.dataTransfer.effectAllowed = 'copy';
+    element.addEventListener('pointerenter',() => showAgentSpells(agent,element));
+    element.addEventListener('pointerleave',scheduleSpellClose);
+    element.addEventListener('focus',() => showAgentSpells(agent,element));
+    element.addEventListener('keydown',event => {
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        showAgentSpells(agent,element);
+        $('agent-spells').querySelector('button')?.focus();
+      } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+        event.preventDefault();
+        agentOptions(agent);
+      }
     });
-    element.addEventListener('dragend',() => {dragged = null;});
+    element.addEventListener('dragstart',event => beginPaletteDrag(event,agentItem(agent)));
+    element.addEventListener('dragend',finishPaletteDrag);
     element.addEventListener('contextmenu',event => {event.preventDefault(); agentOptions(agent);});
     return element;
   }));
   $('palette').scrollLeft = scroll;
+  markCards();
 }
 function update() {
   const map = getMap();
@@ -285,16 +324,76 @@ function textNode(tag,text) {
   node.textContent = text;
   return node;
 }
-function chooseAgent(agent) {
+const agentItem = (agent,enemy = !ally) => ({
+  kind:'agent',name:agent.name,icon:agent.icon,enemy,size:42
+});
+const abilityItem = (agent,ability,enemy = !ally) => ({
+  kind:'ability',agent:agent.name,name:ability.name,icon:ability.icon,enemy,
+  shape:ability.shape,size:ability.size,color:ability.color
+});
+function placeFromPalette(item) {
   tool = null;
-  placement = {kind:'agent',name:agent.name,icon:agent.icon,enemy:!ally,size:51};
-  selected = null;
+  placement = null;
   renderToolOptions();
-  update();
+  const used = objects();
+  const spawn = Array.from({length:25},(_,i) => [
+    390 + (i%5)*52,
+    390 + Math.floor(i/5)*52
+  ]).find(point => !used.some(existing => Math.hypot(
+    point[0]-existing.position[0],point[1]-existing.position[1]
+  ) < 42));
+  addObject(item,spawn ?? [500,500]);
 }
+function beginPaletteDrag(event,item) {
+  dragged = item;
+  clearTimeout(spellCloseTimer);
+  event.dataTransfer.setData('text/plain',item.name);
+  event.dataTransfer.effectAllowed = 'copy';
+}
+function finishPaletteDrag() {
+  dragged = null;
+  hideAgentSpells();
+}
+function hideAgentSpells() {
+  clearTimeout(spellCloseTimer);
+  spellAnchor?.removeAttribute('aria-expanded');
+  spellAnchor = null;
+  $('agent-spells').hidden = true;
+}
+function scheduleSpellClose() {
+  clearTimeout(spellCloseTimer);
+  if (!dragged) spellCloseTimer = setTimeout(() => {
+    if (!$('agent-spells').contains(document.activeElement)) hideAgentSpells();
+  },220);
+}
+function showAgentSpells(agent,anchor) {
+  clearTimeout(spellCloseTimer);
+  const strip = $('agent-spells');
+  if (spellAnchor !== anchor) {
+    spellAnchor?.removeAttribute('aria-expanded');
+    spellAnchor = anchor;
+    anchor.setAttribute('aria-expanded','true');
+    strip.replaceChildren(...abilityButtons(agent,() => !ally,{compact:true}));
+  }
+  strip.hidden = false;
+  positionAgentSpells();
+}
+function positionAgentSpells() {
+  if (!spellAnchor) return;
+  const rect = spellAnchor.getBoundingClientRect();
+  const palette = $('palette').getBoundingClientRect();
+  if (rect.right <= palette.left || rect.left >= palette.right) return hideAgentSpells();
+  const strip = $('agent-spells');
+  const maxLeft = document.documentElement.clientWidth-strip.offsetWidth-5;
+  strip.style.left = Math.max(5,Math.min(maxLeft,rect.left+(rect.width-strip.offsetWidth)/2))+'px';
+  const above = rect.top-strip.offsetHeight-8;
+  strip.style.top = (above > 51 ? above : rect.bottom+6)+'px';
+}
+
 function agentOptions(agent) {
+  hideAgentSpells();
   dialog(agent.name,[
-    button('Placer l’agent','Placer l’agent',() => {chooseAgent(agent);$('dialog').close();}),
+    button('Placer l’agent','Placer l’agent',() => {placeFromPalette(agentItem(agent));$('dialog').close();}),
     button('Basculer favori',favorites.has(agent.name) ? 'Retirer des favoris' : 'Ajouter aux favoris',() => {
       if (favorites.has(agent.name)) favorites.delete(agent.name); else favorites.add(agent.name);
       storeLocal('rea-val.favorites',[...favorites]);renderPalette();$('dialog').close();
@@ -302,37 +401,39 @@ function agentOptions(agent) {
     abilityList(agent,!ally,() => $('dialog').close())
   ]);
 }
-function abilityList(agent,enemy,after) {
-  const abilities = document.createElement('div');
-  abilities.className = 'abilities';
-  for (const ability of agent.abilities) {
+function abilityButtons(agent,isEnemy,{compact = false,after} = {}) {
+  const available = compact ? agent.abilities.filter(ability => ability.slot !== 'Passive') : agent.abilities;
+  return available.map(ability => {
     const control = button(ability.name,'',() => {
-      tool = null;
-      selected = null;
-      placement = {kind:'ability',name:ability.name,icon:ability.icon,enemy,size:66};
+      placeFromPalette(abilityItem(agent,ability,isEnemy()));
       after?.();
-      renderToolOptions();
-      update();
     });
     const portrait = new Image();
     portrait.src = mediaUrl(ability.icon);
     portrait.alt = '';
     portrait.width = 22;
     portrait.height = 22;
-    control.append(portrait,document.createTextNode(ability.name));
-    abilities.append(control);
-  }
+    portrait.draggable = false;
+    const label = textNode('span',ability.name);
+    label.hidden = compact;
+    portrait.addEventListener('error',() => {portrait.remove();label.hidden = false;},{once:true});
+    control.draggable = true;
+    control.append(portrait,label);
+    control.addEventListener('dragstart',event => beginPaletteDrag(event,abilityItem(agent,ability,isEnemy())));
+    control.addEventListener('dragend',finishPaletteDrag);
+    return control;
+  });
+}
+function abilityList(agent,enemy,after) {
+  const abilities = document.createElement('div');
+  abilities.className = 'abilities';
+  abilities.append(...abilityButtons(agent,() => enemy,{after}));
   return abilities;
 }
 function renderInspector() {
   const item = chosen();
-  const pendingAgent = placement?.kind === 'agent' ? agents.find(agent => agent.name === placement.name) : null;
   const aside = $('inspector');
-  if (preview || (!item && !pendingAgent)) return aside.replaceChildren();
-  if (pendingAgent) {
-    aside.replaceChildren(textNode('h2',pendingAgent.name),textNode('p','Cliquez sur la carte pour placer l’agent.'),abilityList(pendingAgent,!ally));
-    return;
-  }
+  if (preview || !item) return aside.replaceChildren();
   const nodes = [textNode('h2',item.name || 'Dessin')];
   const edit = (name,newValue) => commit(() => {item[name] = newValue;});
   if (item.kind === 'note') {
@@ -343,10 +444,16 @@ function renderInspector() {
     nodes.push(field('Texte',textarea));
   }
   if (item.kind !== 'drawing') {
-    nodes.push(field('Taille',input('range',item.size,control => edit('size',+control.value),{min:14,max:item.kind === 'image' ? 600 : 250})));
+    const fieldName = item.kind === 'ability' && ['wall','ray','cone'].includes(item.shape) ? 'Portée' : 'Taille';
+    const max = ['ability','image'].includes(item.kind) ? 600 : 250;
+    nodes.push(field(fieldName,input('range',item.size,control => edit('size',+control.value),{min:14,max})));
     nodes.push(field('Rotation',input('range',item.angle,control => edit('angle',+control.value),{min:-180,max:180})));
   }
-  const agent = item.kind === 'agent' ? agents.find(a => a.name === item.name) : null;
+  if (['ability','agent'].includes(item.kind)) {
+    const enemy = item.enemy;
+    nodes.push(button(enemy ? 'Passer en allié' : 'Passer en ennemi',enemy ? 'Passer en allié' : 'Passer en ennemi',() => edit('enemy',!enemy)));
+  }
+  const agent = agents.find(entry => entry.name === (item.kind === 'agent' ? item.name : item.agent));
   if (agent) nodes.push(abilityList(agent,item.enemy));
   nodes.push(button('Copier à l’étape suivante','Copier à l’étape suivante',() => {
     if (step === stepCount-1) return notify('La séquence est déjà à la dernière étape.');
@@ -404,6 +511,7 @@ function renderToolOptions() {
 function startPointer(event) {
   if (![0,1,2].includes(event.button) || $("dialog").open) return;
   stopPlayback();
+  hideAgentSpells();
   canvas.focus();
   const point = board.point(event.clientX,event.clientY);
   if (event.button !== 0 || event.altKey) {
@@ -440,15 +548,22 @@ function startPointer(event) {
       removeSelected();
       return;
     }
-    if (item) gesture = {type:'move',before:clone(strategy),item,point};
+    if (item) {
+      const rotate = event.shiftKey && ['ability','agent','marker'].includes(item.kind);
+      gesture = {type:rotate ? 'rotate' : 'move',before:clone(strategy),item,point};
+      canvas.classList.add('moving');
+    }
     renderInspector();
   }
   if (gesture) canvas.setPointerCapture(event.pointerId);
   board.render();
 }
 function movePointer(event) {
-  if (!gesture) return;
   const point = board.point(event.clientX,event.clientY);
+  if (!gesture) {
+    canvas.classList.toggle('draggable',!placement && tool === null && Boolean(board.hit(objects(),point)));
+    return;
+  }
   if (gesture.type === 'pan') {
     board.pan(event.clientX-gesture.x,event.clientY-gesture.y);
     gesture.x = event.clientX;gesture.y = event.clientY;
@@ -456,6 +571,11 @@ function movePointer(event) {
     const points = gesture.item.points;
     if (gesture.item.style === 'free' && points.length < 1500) points.push(point);
     else points[points.length-1] = point;
+    gesture.changed = true;
+  } else if (gesture.type === 'rotate') {
+    const [x,y] = gesture.item.position;
+    const angle = Math.atan2(point[1]-y,point[0]-x)*180/Math.PI;
+    gesture.item.angle = Math.round(angle);
     gesture.changed = true;
   } else {
     const dx = point[0]-gesture.point[0], dy = point[1]-gesture.point[1];
@@ -475,6 +595,7 @@ function endPointer(event) {
   if (!gesture) return;
   const current = gesture;
   gesture = null;
+  canvas.classList.remove('moving');
   const overTrash = $('trash').classList.contains('over');
   $('trash').classList.remove('over');
   if (current.type === 'pan') return;
@@ -711,7 +832,7 @@ function saveDialog() {
     button('Exporter le fichier JSON','Exporter JSON',() => download(new Blob([JSON.stringify(strategy,null,2)],{type:'application/json'}),fileName()+'.json')),
     button('Importer un fichier JSON','Importer JSON',() => upload('.json,application/json',async file => {
       if (file.size > 5_000_000) throw new Error('Ce fichier dépasse 5 Mo.');
-      const next = validateStrategy(JSON.parse(await file.text()));
+      const next = loadStrategy(JSON.parse(await file.text()));
       rooms.detach();
       commit(() => {strategy=next;selected=null;step=0;});
       $('dialog').close();
@@ -754,6 +875,7 @@ function keyboard(event) {
   else if (!mod && /^[0-9]$/.test(key)) selectStep(key === '0' ? 9 : +key-1);
   else if (!mod && key === ' ' && !event.target.closest('button')) {event.preventDefault();togglePlayback();}
   else if (!mod && key === 'escape') {
+    hideAgentSpells();
     placement = tool = selected = null;
     renderToolOptions();
     update();
@@ -799,9 +921,18 @@ canvas.addEventListener('dragover',event => {if (dragged) event.preventDefault()
 canvas.addEventListener('drop',event => {
   if (!dragged) return;
   event.preventDefault();
-  addObject({...dragged,size:51},board.point(event.clientX,event.clientY));
-  dragged = null;
+  const item = dragged;
+  finishPaletteDrag();
+  tool = null;
+  placement = null;
+  renderToolOptions();
+  addObject(item,board.point(event.clientX,event.clientY));
 });
+$('agent-spells').addEventListener('pointerenter',() => clearTimeout(spellCloseTimer));
+$('agent-spells').addEventListener('pointerleave',scheduleSpellClose);
+$('agent-spells').addEventListener('focusout',scheduleSpellClose);
+$('palette').addEventListener('scroll',positionAgentSpells);
+window.addEventListener('resize',positionAgentSpells);
 window.addEventListener('keydown',keyboard);
 const initialRoom = new URL(location.href).searchParams.get('salon');
 if (initialRoom && /^[a-z0-9_-]{12}$/i.test(initialRoom)) rooms.connect(initialRoom).catch(error => notify(error.message));

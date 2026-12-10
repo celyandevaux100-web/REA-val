@@ -94,6 +94,124 @@ export function createBoard(canvas, getScene) {
     }
   }
 
+  function agentToken(context, item, selected) {
+    const size = item.size;
+    const portrait = getTexture(mediaUrl(item.icon));
+    const team = item.enemy ? '#e57579' : '#65c9c4';
+    if (item.angle) {
+      context.save();
+      context.rotate(item.angle * Math.PI / 180);
+      context.fillStyle = '#e9ffff';
+      context.beginPath();
+      context.moveTo(-size*.15,size*.53);
+      context.lineTo(size*.15,size*.53);
+      context.lineTo(0,size*.74);
+      context.fill();
+      context.restore();
+    }
+    context.beginPath();
+    context.roundRect(-size/2,-size/2,size,size,4);
+    context.fillStyle = team;
+    context.fill();
+    context.save();
+    context.clip();
+    if (portrait) context.drawImage(portrait,-size/2,-size/2,size,size);
+    else {
+      context.fillStyle = '#10212b';
+      context.font = 'bold ' + Math.round(size*.42) + 'px system-ui';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(item.name.slice(0,2),0,1);
+    }
+    context.restore();
+    if (selected) {
+      context.strokeStyle = '#e9ffff';
+      context.lineWidth = 2;
+      context.stroke();
+    }
+  }
+
+  function abilityEffect(context, item) {
+    const {size, shape, color} = item;
+    const tone = color === '#ffffff' && !shape ? (item.enemy ? '#ff6574' : '#2dc1f2') : color;
+    const radius = size/2;
+    context.lineWidth = 2;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = tone;
+    context.fillStyle = tone+'38';
+    context.beginPath();
+    if (shape === 'wall') {
+      const width = Math.max(12, size*.105);
+      context.roundRect(-radius,-width/2,size,width,3);
+      context.fill();
+      context.stroke();
+    } else if (shape === 'ray') {
+      const width = Math.max(14,size*.16);
+      context.moveTo(0,-width/2);
+      context.lineTo(size-width,-width/2);
+      context.lineTo(size-width,-width);
+      context.lineTo(size,0);
+      context.lineTo(size-width,width);
+      context.lineTo(size-width,width/2);
+      context.lineTo(0,width/2);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (shape === 'cone') {
+      context.moveTo(0,0);
+      context.arc(0,0,size,-Math.PI/5,Math.PI/5);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (shape === 'smoke') {
+      const glow = context.createRadialGradient(-radius*.25,-radius*.3,1,0,0,radius);
+      glow.addColorStop(0,tone+'f0');
+      glow.addColorStop(.79,tone+'d5');
+      glow.addColorStop(1,tone+'86');
+      context.fillStyle = glow;
+      context.arc(0,0,radius,0,2*Math.PI);
+      context.fill();
+      context.stroke();
+    } else if (shape === 'fire' || shape === 'flash') {
+      const spikes = shape === 'flash' ? 8 : 13;
+      for (let i=0;i<spikes*2;i++) {
+        const angle = i*Math.PI/spikes;
+        const distance = radius*(i%2 ? .72 : 1);
+        context.lineTo(Math.cos(angle)*distance,Math.sin(angle)*distance);
+      }
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (shape !== 'device') {
+      context.arc(0,0,radius,0,2*Math.PI);
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.setLineDash([3,5]);
+      context.arc(0,0,radius*.79,0,2*Math.PI);
+      context.stroke();
+      context.setLineDash([]);
+    }
+    if (shape === 'smoke') return;
+    const iconRadius = Math.min(17,Math.max(11,size*.35));
+    context.beginPath();
+    context.arc(0,0,iconRadius,0,2*Math.PI);
+    context.fillStyle = '#13232f';
+    context.fill();
+    context.strokeStyle = item.enemy ? '#ff7885' : tone;
+    context.stroke();
+    const img = getTexture(mediaUrl(item.icon));
+    if (img) context.drawImage(img,-iconRadius*.7,-iconRadius*.7,iconRadius*1.4,iconRadius*1.4);
+    else {
+      context.fillStyle = '#faffff';
+      context.font = `bold ${iconRadius}px system-ui`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(item.name.slice(0,2),0,0);
+    }
+  }
+
   function drawObject(context, item, selected, flip) {
     const [x,y] = item.position;
     const size = item.size;
@@ -102,53 +220,42 @@ export function createBoard(canvas, getScene) {
     if (item.kind === 'drawing') drawing(context,item);
     else {
       context.translate(x,y);
-      context.rotate(item.angle * Math.PI / 180 + (flip ? Math.PI : 0));
-      if (item.kind === 'note') {
-        context.font = '600 '+size+'px system-ui';
-        context.textBaseline = 'middle';
-        context.fillStyle = '#0c1218da';
-        const width = Math.min(780,context.measureText(item.name).width);
-        context.fillRect(-6,-size*.7,width+12,size*1.4);
-        context.fillStyle = item.color;
-        context.fillText(item.name,0,0,780);
-      } else if (item.kind === 'image') {
-        const img = getTexture(item.src);
-        if (img) context.drawImage(img,-size/2,-size/2,size,size);
+      if (item.kind === 'agent') {
+        if (flip) context.rotate(Math.PI);
+        agentToken(context,item,selected);
+      } else if (item.kind === 'ability') {
+        context.rotate(item.angle * Math.PI / 180);
+        abilityEffect(context,item);
       } else {
-        const img = getTexture(mediaUrl(item.icon));
-        const team = item.enemy ? '#ff6574' : '#2dc1f2';
-        if (item.kind === 'ability') {
-          context.beginPath();
-          context.fillStyle = item.enemy ? '#ff657438' : '#2dc1f238';
-          context.arc(0,0,size/2,0,2*Math.PI);
-          context.fill();
-          context.strokeStyle = team;
-          context.lineWidth = 2;
-          context.stroke();
-        }
-        if (item.kind === 'marker' && ['Vision','Cône'].includes(item.name)) {
-          context.fillStyle = item.color+'48';
-          context.beginPath();
-          context.moveTo(0,0);
-          context.arc(0,0,size*1.5,-Math.PI*.73,-Math.PI*.27);
-          context.closePath();
-          context.fill();
-        }
-        context.beginPath();
-        const radius = item.kind === 'ability' ? Math.min(size/2,23) : size/2;
-        context.arc(0,0,radius,0,2*Math.PI);
-        context.fillStyle = '#14232e';
-        context.fill();
-        context.strokeStyle = item.kind === 'marker' ? item.color : team;
-        context.lineWidth = 3;
-        context.stroke();
-        if (img) {
-          context.save();
-          context.clip();
-          context.drawImage(img,-radius,-radius,radius*2,radius*2);
-          context.restore();
+        context.rotate(item.angle * Math.PI / 180 + (flip ? Math.PI : 0));
+        if (item.kind === 'note') {
+          context.font = '600 '+size+'px system-ui';
+          context.textBaseline = 'middle';
+          context.fillStyle = '#0c1218da';
+          const width = Math.min(780,context.measureText(item.name).width);
+          context.fillRect(-6,-size*.7,width+12,size*1.4);
+          context.fillStyle = item.color;
+          context.fillText(item.name,0,0,780);
+        } else if (item.kind === 'image') {
+          const img = getTexture(item.src);
+          if (img) context.drawImage(img,-size/2,-size/2,size,size);
         } else {
-          context.font = 'bold '+Math.max(14,radius)+'px system-ui';
+          if (['Vision','Cône'].includes(item.name)) {
+            context.fillStyle = item.color+'48';
+            context.beginPath();
+            context.moveTo(0,0);
+            context.arc(0,0,size*1.5,-Math.PI*.73,-Math.PI*.27);
+            context.closePath();
+            context.fill();
+          }
+          context.beginPath();
+          context.arc(0,0,size/2,0,2*Math.PI);
+          context.fillStyle = '#14232e';
+          context.fill();
+          context.strokeStyle = item.color;
+          context.lineWidth = 3;
+          context.stroke();
+          context.font = 'bold '+Math.max(14,size/2)+'px system-ui';
           context.fillStyle = '#fff';
           context.textAlign = 'center';
           context.textBaseline = 'middle';
@@ -157,12 +264,13 @@ export function createBoard(canvas, getScene) {
       }
     }
     context.restore();
-    if (selected) {
+    if (selected && item.kind !== 'agent') {
       context.save();
       context.strokeStyle = '#faffff';
       context.lineWidth = 2;
       context.setLineDash([5,4]);
-      context.strokeRect(x-size/2-5,y-size/2-5,size+10,size+10);
+      const selectionSize = item.kind === 'ability' && ['cone','ray','wall'].includes(item.shape) ? 40 : size;
+      context.strokeRect(x-selectionSize/2-5,y-selectionSize/2-5,selectionSize+10,selectionSize+10);
       context.restore();
     }
   }
@@ -212,7 +320,8 @@ export function createBoard(canvas, getScene) {
       context.fillText(name === 'Site' ? site : name,0,0);
       context.restore();
     }
-    for (const object of scene.objects) drawObject(context,object,target === canvas && object.id === scene.selected,flip);
+    const ordered = scene.objects.filter(item => item.kind !== 'agent').concat(scene.objects.filter(item => item.kind === 'agent'));
+    for (const object of ordered) drawObject(context,object,target === canvas && object.id === scene.selected,flip);
   }
 
   function point(clientX,clientY) {
@@ -222,7 +331,11 @@ export function createBoard(canvas, getScene) {
     return [500+(clientX-rect.x-x)/scale,500+(clientY-rect.y-y)/scale];
   }
   function hit(objects, [x,y]) {
+    const agent = objects.findLast(item => item.kind === 'agent' &&
+      Math.max(Math.abs(x-item.position[0]),Math.abs(y-item.position[1])) <= item.size/2+6);
+    if (agent) return agent;
     return objects.findLast(object => {
+      if (object.kind === 'agent') return false;
       if (object.kind === 'drawing') {
         const points = object.points;
         const start = points[0], end = points.at(-1);
@@ -238,6 +351,17 @@ export function createBoard(canvas, getScene) {
       }
       const [ox,oy] = object.position;
       if (object.kind === 'note') return Math.abs(y-oy) < object.size && Math.abs(x-ox) < object.size*Math.max(1,object.name.length*.6);
+      if (object.kind === 'ability') {
+        const radius = object.size/2+8;
+        const angle = (object.angle ?? 0)*Math.PI/180;
+        const dx = x-ox, dy = y-oy;
+        const along = dx*Math.cos(angle)+dy*Math.sin(angle);
+        const across = dy*Math.cos(angle)-dx*Math.sin(angle);
+        if (object.shape === 'wall') return Math.abs(along) < radius && Math.abs(across) < Math.max(12,object.size*.053)+5;
+        if (object.shape === 'ray') return along > -18 && along < object.size+8 && Math.abs(across) < Math.max(18,object.size*.08);
+        if (object.shape === 'cone') return Math.hypot(dx,dy) < 20 || (Math.abs(Math.atan2(across,along)) < Math.PI/5 && Math.hypot(dx,dy) < object.size);
+        if (object.shape === 'device') return Math.hypot(dx,dy) < 23;
+      }
       return Math.hypot(x-ox,y-oy) < object.size/2+8;
     });
   }

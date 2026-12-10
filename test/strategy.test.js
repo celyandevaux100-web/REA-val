@@ -30,3 +30,16 @@ test('les imports rejettent les formats inconnus et filtrent les données non au
   assert.equal(imported.audio.src,strategy.audio.src);
   assert.deepEqual(validateStrategy(imported),imported);
 });
+
+test('les formes des sorts survivent à la sauvegarde et tournent par le chemin le plus court', () => {
+  const strategy = newStrategy();
+  const wall = {id:'mur',kind:'ability',agent:'Viper',name:'Écran toxique',shape:'wall',
+    size:272,color:'#71ce7c',angle:175,position:[500,500]};
+  strategy.steps[0] = {seconds:2,objects:[wall]};
+  strategy.steps[1] = {seconds:2,objects:[{...wall,angle:-175}]};
+  const imported = validateStrategy(strategy);
+  assert.equal(imported.steps[0].objects[0].shape,'wall');
+  assert.equal(imported.steps[0].objects[0].agent,'Viper');
+  assert.equal(imported.steps[0].objects[0].size,272);
+  assert.equal(frameAt(imported.steps,playbackTrack(imported.steps),1).objects[0].angle,180);
+});

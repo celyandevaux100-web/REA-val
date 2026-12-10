@@ -1,5 +1,6 @@
 export const stepCount = 10;
 const types = new Set(['agent', 'ability', 'marker', 'drawing', 'note', 'image']);
+const abilityShapes = new Set(['device', 'smoke', 'zone', 'fire', 'wall', 'ray', 'cone', 'flash']);
 const styles = new Set(['line', 'arrow', 'rectangle', 'dashed', 'dashArrow', 'free']);
 export const clone = value => structuredClone(value);
 export const limit = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -15,13 +16,17 @@ const safeAsset = value => typeof value === 'string' &&
   /^agents\/[0-9a-f-]{36}\/[a-z0-9/._-]+\.png$/i.test(value) ? value : '';
 
 function cleanObject(object) {
-  if (!object || !types.has(object.kind) || !/^[a-z0-9-]{1,60}$/i.test(object.id)) return null;
+  if (!object || !types.has(object.kind) || typeof object.id !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(object.id)) return null;
   const item = {
     id: object.id, kind: object.kind, name: string(object.name, 160), position: point(object.position),
     color: color(object.color), enemy: object.enemy === true, icon: safeAsset(object.icon),
     size: number(object.size, 40, 4, 600), angle: number(object.angle, 0, -360, 360),
     opacity: number(object.opacity, 1, .05, 1)
   };
+  if (item.kind === 'ability' && abilityShapes.has(object.shape)) {
+    item.shape = object.shape;
+    item.agent = string(object.agent, 40);
+  }
   if (item.kind === 'drawing') {
     item.style = styles.has(object.style) ? object.style : 'free';
     item.points = Array.isArray(object.points) ? object.points.slice(0, 1500).map(point) : [];
@@ -93,7 +98,10 @@ export function frameAt(steps, track, time) {
       const target = targets.get(item.id);
       if (!target || !['agent', 'ability', 'marker'].includes(item.kind)) return item;
       const position = item.position.map((coordinate, axis) => coordinate + (target.position[axis] - coordinate) * progress);
-      return {...item, position};
+      const difference = (target.angle ?? 0) - (item.angle ?? 0);
+      const turn = ((difference + 180) % 360 + 360) % 360 - 180;
+      const angle = (item.angle ?? 0) + turn * progress;
+      return {...item, position, angle};
     })
   };
 }

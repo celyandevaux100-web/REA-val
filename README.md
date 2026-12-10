@@ -8,7 +8,7 @@ Sous Node.js 22 ou plus récent, lancer `npm start` puis ouvrir [localhost:3000]
 
 ## Modifier une stratégie
 
-- Cliquer sur un agent puis sur la carte, ou le glisser depuis la palette. Sélectionner un agent pour afficher ses compétences. Le menu contextuel d’un portrait donne accès aux favoris.
+- Cliquer sur un portrait pose l’agent près du centre de la carte. Glisser le portrait pour choisir directement la position. Survoler le portrait pour afficher ses quatre sorts ou utiliser la touche Flèche haut après avoir sélectionné le portrait au clavier. Chaque sort peut être posé par clic ou glissé sur la carte. Maj + glisser oriente un marqueur. Le menu contextuel d’un portrait donne accès aux favoris.
 - Utiliser la molette pour zoomer et maintenir le clic droit ou Alt pour déplacer la carte. Appuyer sur Q pour le crayon, E pour la gomme, 1 à 0 pour les étapes, Espace pour la lecture, Ctrl/Cmd+Z pour annuler.
 - Faire un double-clic sur une étape pour copier les objets de l’étape précédente. Déplacer ensuite les agents pour animer la transition. Ouvrir la timeline pour régler la durée et ajouter de l’audio.
 - La stratégie se sauvegarde dans le navigateur. Les boutons au-dessus de la carte permettent d’importer ou d’exporter du JSON, d’exporter une image PNG ou une vidéo, et de créer un lien de partage.

@@ -93,3 +93,16 @@ dialog::backdrop{background:#02060ad0}
 #toast{position:fixed;bottom:108px;left:50%;transform:translateX(-50%);background:var(--button);border:1px solid var(--border);border-radius:5px;padding:10px 15px;z-index:5;max-width:90vw}
 @media(max-width:1100px){.workspace{grid-template-columns:260px minmax(0,1fr);grid-template-areas:'sidebar board' 'filters palette'}.right:has(#inspector:not(:empty)){position:fixed;right:8px;bottom:102px;max-width:min(280px,85vw);max-height:40dvh;border:1px solid var(--border);z-index:3}}
 @media(max-width:650px){.workspace{height:auto;min-height:calc(100dvh - 51px);grid-template-columns:1fr;grid-template-rows:auto auto 78px auto;grid-template-areas:'board' 'filters' 'palette' 'sidebar'}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.map-choice,.maps,.tool-section{grid-column:span 2}.map-button{height:48px}.block{font-size:12px}#stage{height:52dvh;flex:none}.palette{border-bottom:1px solid var(--border)}.filters{justify-content:space-between;padding-block:4px}.action-bar{top:8px;left:8px}.action-bar button,#trash{height:35px;width:35px}#trash{top:8px;right:8px}h2{font-size:18px}.timeline{padding:8px}.timeline-steps button{min-width:27px}.agent-card{flex-basis:68px}}
+
+.agent-spells{position:fixed;z-index:4;display:flex;align-items:stretch;border-radius:4px;background:#243858;box-shadow:0 6px 16px #02050873}
+.agent-spells::after{content:'';position:absolute;inset:auto 0 -12px;height:12px}
+.agent-spells button{padding:0;width:clamp(50px,7vw,70px);height:clamp(50px,7vw,70px);border-radius:0;background:#243858;border-right:1px solid #3f5475}
+.agent-spells button:first-child{border-radius:4px 0 0 4px}
+.agent-spells button:last-child{border-radius:0 4px 4px 0;border-right:0}
+.agent-spells button:hover,.agent-spells button:focus-visible{background:#38669b}
+.agent-spells button img{width:63%;height:63%;object-fit:contain;pointer-events:none}
+.agent-spells button span{font-size:12px;line-height:1.15;overflow-wrap:anywhere;padding:4px}
+.agent-card.placed::after{content:'';position:absolute;bottom:2px;right:3px;width:8px;height:8px;background:#51cbcb;border-radius:50%;box-shadow:0 0 0 2px #101923;pointer-events:none}
+.agent-card.enemy.placed::after{background:#f57478}
+#canvas.draggable{cursor:grab}
+#canvas.moving{cursor:grabbing}
